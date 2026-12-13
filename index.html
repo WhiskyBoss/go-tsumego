@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>圍棋死活題 Go Tsumego｜黑先活・黑先殺・提子對殺</title>
+<meta name="description" content="18 道圍棋死活題：直三、曲三、胖五、直四、板六、雙打吃、劫爭、倒撲、對殺與連接做活。黑棋先行，白棋依正解變化自動應招，含提示、悔棋與進度記錄。">
+<style>
+:root{--bg:#171208;--panel:#261c10;--panel2:#2f2314;--ink:#f4ead6;--muted:#c4ab84;--gold:#e8b64c;--line:#4d3a20;--board:#dcb35c;--boardline:#8a6a2f;--good:#7fc96b;--bad:#e06c5c}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;background:radial-gradient(120% 90% at 50% 0,#33270f 0,var(--bg) 60%);color:var(--ink);line-height:1.55;min-height:100vh}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:1020px;margin:0 auto;padding:0 12px 40px}
+header{text-align:center;padding:22px 0 4px}
+h1{margin:4px 0;font-size:clamp(26px,6vw,40px);letter-spacing:.04em}
+.sub{color:var(--muted);margin:0 auto;max-width:680px;font-size:14px}
+.tabs{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:16px 0 10px}
+.tab{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:7px 16px;font-weight:700}
+.tab.on{background:var(--gold);color:#3a2a05;border-color:var(--gold)}
+#progress-text{text-align:center;color:var(--muted);font-size:14px;margin:2px 0 10px}
+#progress-bar{height:8px;background:var(--panel);border:1px solid var(--line);border-radius:99px;max-width:520px;margin:0 auto 14px;overflow:hidden}
+#progress-fill{height:100%;width:0;background:linear-gradient(90deg,#b8862e,var(--gold));transition:width .3s}
+.layout{display:flex;gap:18px;justify-content:center;align-items:flex-start;flex-wrap:wrap}
+.boardbox{width:min(96vw,540px)}
+#prob-head{text-align:center;margin-bottom:6px}
+#prob-title{font-size:20px;font-weight:800}
+.badge{display:inline-block;border-radius:999px;padding:1px 10px;font-size:12px;font-weight:800;margin-left:6px;vertical-align:2px}
+.badge.level{background:#3a2c1e;color:var(--gold);border:1px solid var(--line)}
+.badge.goal{background:#5a2d1e;color:#ffb59d;border:1px solid #7a4530}
+#prob-desc{text-align:center;color:var(--muted);font-size:14px;margin:2px 0 8px;min-height:22px}
+#board{display:grid;background:linear-gradient(160deg,#e8c476,var(--board));border:8px solid #7a5a24;border-radius:10px;padding:6px;box-shadow:0 10px 30px rgba(0,0,0,.5);user-select:none;-webkit-user-select:none;touch-action:manipulation}
+.coord{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;color:#6b4d16}
+.pt{aspect-ratio:1;position:relative;cursor:pointer}
+.pt::before,.pt::after{content:'';position:absolute;background:var(--boardline)}
+.pt::before{left:50%;top:0;width:1.5px;height:100%;transform:translateX(-50%)}
+.pt::after{top:50%;left:0;height:1.5px;width:100%;transform:translateY(-50%)}
+.pt.wall{background:repeating-linear-gradient(45deg,#4a3a26 0 6px,#3a2d1d 6px 12px);cursor:default;border-radius:2px}
+.pt.wall::before,.pt.wall::after{display:none}
+.stone{position:absolute;inset:4%;border-radius:50%;z-index:2;box-shadow:0 2px 4px rgba(0,0,0,.45)}
+.stone.black{background:radial-gradient(circle at 35% 30%,#666,#0a0a0a 65%)}
+.stone.white{background:radial-gradient(circle at 35% 30%,#fff,#cfc8b8 70%)}
+.stone.last::after{content:'';position:absolute;inset:33%;border-radius:50%;border:2.5px solid #e05252}
+.pt.hint::before{background:#e05252;width:3px}
+.pt.hint::after{background:#e05252;height:3px}
+.pt.hint{outline:3px solid #e05252;outline-offset:-3px;border-radius:50%;z-index:3}
+.pt.ko-mark::before{background:#e05252;width:3px}
+#status{text-align:center;font-size:17px;font-weight:800;padding:10px 6px 2px;min-height:48px}
+#status.good{color:var(--good)}#status.bad{color:var(--bad)}
+#explain{text-align:center;color:var(--muted);font-size:14px;min-height:22px;padding:0 6px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px 0}
+.btn{background:#3a2c1e;color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-weight:700}
+.btn.primary{background:var(--gold);color:#3a2a05;border-color:var(--gold)}
+.btn:disabled{opacity:.45;cursor:default}
+.side{width:min(96vw,340px);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.side h2{margin:2px 0 8px;font-size:16px}
+#problem-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:7px}
+.prob{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:7px 2px;font-size:12px;font-weight:700;line-height:1.3}
+.prob small{display:block;color:var(--muted);font-weight:400;font-size:11px}
+.prob.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold) inset}
+.prob.solved{color:var(--good)}
+.legend{font-size:13px;color:var(--muted);margin-top:12px}
+.rules{font-size:13px;color:var(--muted);margin-top:10px}
+.rules b{color:var(--ink)}
+footer{max-width:860px;margin:28px auto 0;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line);padding-top:14px}
+@media (max-width:640px){.side{width:96vw}#status{font-size:16px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+<h1>⚫ 圍棋死活題 ⚪</h1>
+<p class="sub">共 18 題，全部<strong>黑棋先行</strong>：做活、殺白、提子、對殺。點選交叉點落子，白棋會依正解變化自動應招；走錯會有對應的反擊變化。進度保存在本機瀏覽器。</p>
+</header>
+
+<nav class="tabs" id="level-tabs" aria-label="難度篩選">
+<button class="tab on" data-level="全部">全部</button>
+<button class="tab" data-level="入門">入門</button>
+<button class="tab" data-level="初級">初級</button>
+<button class="tab" data-level="中級">中級</button>
+</nav>
+<div id="progress-text">已解 0 / 18 題</div>
+<div id="progress-bar"><div id="progress-fill"></div></div>
+
+<div class="layout">
+<section class="boardbox">
+<div id="prob-head"><span id="prob-title">第 1 題</span><span class="badge level" id="prob-level">入門</span><span class="badge goal" id="prob-goal">黑先殺白</span></div>
+<p id="prob-desc"></p>
+<div id="board" role="grid" aria-label="死活題棋盤"></div>
+<div id="status" role="status"></div>
+<p id="explain"></p>
+<div class="toolbar">
+<button class="btn" id="btn-hint">💡 提示</button>
+<button class="btn" id="btn-undo">↩ 悔棋</button>
+<button class="btn" id="btn-retry">🔄 重試</button>
+<button class="btn" id="btn-solution">📖 看正解</button>
+<button class="btn" id="btn-prev">◀ 上一題</button>
+<button class="btn primary" id="btn-next">下一題 ▶</button>
+</div>
+</section>
+
+<aside class="side">
+<h2>題目列表</h2>
+<div id="problem-list"></div>
+<p class="legend">● 黑棋（你）　○ 白棋（自動應招）<br>▓ 深色格＝盤外／已定型的邊界（裁切局部圖），不能落子，也不算氣。紅圈＝上一手；紅色十字線＝劫爭禁著點。</p>
+<div class="rules">
+<p><b>判定方式：</b>題目是裁切的局部形狀。「活」以做出<b>兩個眼</b>（或提子後形成雙眼）判定；「殺」以佔據要點使對方成為死形（直三、曲三、胖五等無法做出雙眼）或直接提子判定。到達判定點即結束，不必把死子全部提完。</p>
+<p><b>規則：</b>落子後先提掉無氣的對方棋子；禁著點（自殺）不能下；<b>劫爭</b>不能立即回提（簡單劫規則）。座標：欄 A、B、C…由左至右，列 1、2、3…由上至下。</p>
+</div>
+</aside>
+</div>
+
+<footer>
+<p>免責聲明：本網站為非營利、僅供教育與娛樂用途的免費練習工具。題目為裁切局部的教學形狀，活／死判定採雙眼與提子結果的簡化標準；正式對局的死活判定依所採用規則（如日本規則、中國規則）與全局劫材等情況可能不同，不構成任何棋力認證或建議。使用風險自負。進度僅存於本機瀏覽器 localStorage，不上傳任何資料。</p>
+</footer>
+</div>
+<script>
+"use strict";
+/* ===== 圍棋核心邏輯：氣、提子、劫、禁著點、眼 =====
+   棋盤字元：X=黑子 O=白子 .=空點 #=盤外/邊界（不可落子、不算氣） */
+var DIRS=[[1,0],[-1,0],[0,1],[0,-1]];
+function parseBoard(rows){return rows.map(function(r){return r.split("");});}
+function cloneBoard(b){return b.map(function(r){return r.slice();});}
+function inBoard(b,x,y){return y>=0&&y<b.length&&x>=0&&x<b[0].length;}
+function groupInfo(board,x,y){
+  var color=board[y][x],seen={},stones=[],libs={},stack=[[x,y]];
+  while(stack.length){
+    var cur=stack.pop(),cx=cur[0],cy=cur[1],key=cx+","+cy;
+    if(seen[key])continue;seen[key]=1;stones.push([cx,cy]);
+    for(var i=0;i<4;i++){
+      var nx=cx+DIRS[i][0],ny=cy+DIRS[i][1];
+      if(!inBoard(board,nx,ny))continue;
+      var v=board[ny][nx];
+      if(v===".")libs[nx+","+ny]=[nx,ny];
+      else if(v===color&&!seen[nx+","+ny])stack.push([nx,ny]);
+    }
+  }
+  return{color:color,stones:stones,liberties:Object.keys(libs).map(function(k){return libs[k];})};
+}
+/* 回傳 null 表示非法著；reason: wall/occupied/ko/suicide/out */
+function legalMove(board,x,y,color,koPoint){
+  if(!inBoard(board,x,y))return{ok:false,reason:"out"};
+  var v=board[y][x];
+  if(v==="#")return{ok:false,reason:"wall"};
+  if(v!==".")return{ok:false,reason:"occupied"};
+  if(koPoint&&koPoint[0]===x&&koPoint[1]===y)return{ok:false,reason:"ko"};
+  var r=applyMoveRaw(board,x,y,color);
+  if(!r)return{ok:false,reason:"suicide"};
+  return{ok:true,result:r};
+}
+function applyMoveRaw(board,x,y,color){
+  var nb=cloneBoard(board);nb[y][x]=color;
+  var opp=color==="X"?"O":"X",captured=[],checked={};
+  for(var i=0;i<4;i++){
+    var nx=x+DIRS[i][0],ny=y+DIRS[i][1];
+    if(!inBoard(nb,nx,ny)||nb[ny][nx]!==opp)continue;
+    if(checked[nx+","+ny])continue;
+    var g=groupInfo(nb,nx,ny);
+    g.stones.forEach(function(s){checked[s[0]+","+s[1]]=1;});
+    if(g.liberties.length===0){
+      g.stones.forEach(function(s){nb[s[1]][s[0]]=".";captured.push(s);});
+    }
+  }
+  var mine=groupInfo(nb,x,y);
+  if(mine.liberties.length===0)return null; /* 自殺禁著 */
+  var ko=null;
+  if(captured.length===1&&mine.stones.length===1&&mine.liberties.length===1)ko=captured[0];
+  return{board:nb,captured:captured,ko:ko};
+}
+function applyMove(board,x,y,color,koPoint){
+  var l=legalMove(board,x,y,color,koPoint);
+  return l.ok?l.result:null;
+}
+/* 單點眼：空點四鄰皆為同色子或邊界 */
+function countEyes(board,color){
+  var eyes=[];
+  for(var y=0;y<board.length;y++)for(var x=0;x<board[0].length;x++){
+    if(board[y][x]!==".")continue;
+    var ok=true;
+    for(var i=0;i<4;i++){
+      var nx=x+DIRS[i][0],ny=y+DIRS[i][1];
+      if(!inBoard(board,nx,ny))continue;
+      var v=board[ny][nx];
+      if(v!==color&&v!=="#")ok=false;
+    }
+    if(ok)eyes.push([x,y]);
+  }
+  return eyes;
+}
+/* 眼位空間：與外界隔絕、只鄰接同色子/邊界的連通空點區（板六的兩格眼位也算一個） */
+function eyeComponents(board,color){
+  var seen={},comps=[];
+  for(var y=0;y<board.length;y++)for(var x=0;x<board[0].length;x++){
+    if(board[y][x]!=="."||seen[x+","+y])continue;
+    var stack=[[x,y]],comp=[],adj={};
+    while(stack.length){
+      var cur=stack.pop(),cx=cur[0],cy=cur[1];
+      if(seen[cx+","+cy])continue;seen[cx+","+cy]=1;comp.push([cx,cy]);
+      for(var i=0;i<4;i++){
+        var nx=cx+DIRS[i][0],ny=cy+DIRS[i][1];
+        if(!inBoard(board,nx,ny))continue;
+        var v=board[ny][nx];
+        if(v==="."&&!seen[nx+","+ny])stack.push([nx,ny]);
+        else if(v!==".")adj[v]=1;
+      }
+    }
+    var keys=Object.keys(adj);
+    if(adj[color]&&keys.every(function(k){return k===color||k==="#";}))comps.push(comp);
+  }
+  return comps;
+}
+function coordName(x,y){return String.fromCharCode(65+x)+(y+1);}
+
+/* ===== 正解樹節點：{move:[x,y], branches:[{reply:[x,y], next:節點|節點陣列|null}]}
+   branches 為空 = 黑下此著即達成目標；next 為陣列 = 下一手有多個正解 ===== */
+function node(move,branches){return{move:move,branches:branches||[]};}
+function branch(reply,next){return{reply:reply,next:next||null};}
+/* 對殺樹：黑依序收白氣、白收黑氣；收完白最後一氣即提子。所有收氣順序皆為正解 */
+function raceTree(whiteLibs,blackLibs){
+  return whiteLibs.map(function(wl){
+    var restW=whiteLibs.filter(function(p){return p!==wl;});
+    if(restW.length===0)return node(wl,[]);
+    return node(wl,blackLibs.map(function(bl){
+      var restB=blackLibs.filter(function(p){return p!==bl;});
+      return branch(bl,raceTree(restW,restB));
+    }));
+  });
+}
+
+var PROBLEMS=[
+{id:1,title:"直三殺白",level:"入門",goal:"黑先殺白",
+ board:["#OOOOO#","#O...O#","#OOOOO#"],
+ desc:"白棋圍出直三的眼位空間，黑先佔要點殺白。",
+ hint:"直三的要點在正中央。",
+ explain:"黑佔中央要點，白棋左右兩點都成不了眼（直三死形）；白若下端點，黑下另一端即可提掉整塊白棋。反之黑先下端點，白佔中央便做出雙眼活棋。",
+ solution:[node([3,1])],
+ refutations:[{seq:[[2,1],[3,1]],note:"黑下端點被白佔中央提掉，白棋做出雙眼活了。"}]},
+{id:2,title:"直三做活",level:"入門",goal:"黑先活",
+ board:["#XXXXX#","#X...X#","#XXXXX#"],
+ desc:"黑棋只剩直三眼位，黑先做活。",
+ hint:"和殺直三一樣，要點在正中央。",
+ explain:"黑佔中央，左右各成一眼，雙眼活棋。若黑先下端點，白佔中央點眼，黑棋只剩一眼（直三死形）。",
+ solution:[node([3,1])],
+ refutations:[{seq:[[2,1],[3,1]],note:"白佔中央點眼，黑棋成為直三死形。"}]},
+{id:3,title:"曲三殺白",level:"入門",goal:"黑先殺白",
+ board:["#OOOO#","#O..O#","#O.OO#","#OOOO#"],
+ desc:"白棋是曲三（L 形三點）眼位，黑先殺白。",
+ hint:"曲三的要點在轉彎的角上。",
+ explain:"黑佔曲三的彎角要點，另兩點都成不了眼，白棋死。若黑下端點，白佔彎角提掉黑子並做出雙眼。",
+ solution:[node([2,1])],
+ refutations:[{seq:[[3,1],[2,1]],note:"白佔彎角要點提子，白棋雙眼活棋。"}]},
+{id:4,title:"曲三做活",level:"入門",goal:"黑先活",
+ board:["#XXXX#","#X..X#","#X.XX#","#XXXX#"],
+ desc:"黑棋曲三眼位，黑先做活。",
+ hint:"下在曲三的彎角，兩端自然成眼。",
+ explain:"黑佔彎角，右點與下點各成一眼，活棋。下端點則被白佔彎角點眼，成為死形。",
+ solution:[node([2,1])],
+ refutations:[{seq:[[3,1],[2,1]],note:"白佔彎角點眼，黑棋曲三死形。"}]},
+{id:5,title:"打吃提一子",level:"入門",goal:"黑先提子",
+ board:[".......","..X....",".XO....","..X....","......."],
+ desc:"白子只剩一氣（打吃狀態），黑先提掉它。",
+ hint:"白子最後一氣在它的右邊。",
+ explain:"黑下白子最後一氣，提掉白子。若黑下別處，白子長出，氣一下變多，逃出包圍。",
+ solution:[node([3,2])],
+ refutations:[{seq:[[5,4],[3,2]],note:"白子長出逃脫，黑棋錯失提子時機。"}]},
+{id:6,title:"打吃提二子",level:"入門",goal:"黑先提子",
+ board:["........","..XX....",".XOO....","..XX....","........"],
+ desc:"白棋二子只剩一氣，黑先提子。",
+ hint:"二子共用最後一氣，在右端。",
+ explain:"黑收最後一氣，一次提掉白二子。遲一步白棋長出，整塊逃脫。",
+ solution:[node([4,2])],
+ refutations:[{seq:[[6,4],[4,2]],note:"白棋長出逃脫。"}]},
+{id:7,title:"胖五殺白",level:"初級",goal:"黑先殺白",
+ board:["#OOOOO#","#OO.OO#","#O...O#","#OO.OO#","#OOOOO#"],
+ desc:"白棋圍出十字形的胖五眼位，黑先殺白。",
+ hint:"胖五的要點在十字正中央。",
+ explain:"黑佔中央，四個端點都成不了眼，胖五是死形。黑若下端點，白佔中央提子，四端皆成眼，白棋大活。",
+ solution:[node([3,2])],
+ refutations:[{seq:[[3,1],[3,2]],note:"白佔中央提子做出四眼，白棋活了。"}]},
+{id:8,title:"胖五做活",level:"初級",goal:"黑先活",
+ board:["#XXXXX#","#XX.XX#","#X...X#","#XX.XX#","#XXXXX#"],
+ desc:"黑棋胖五眼位，黑先做活。",
+ hint:"佔十字中央，四端成眼。",
+ explain:"黑佔中央，四個端點各成一眼，活棋。下端點被白佔中央點眼，整塊成死形。",
+ solution:[node([3,2])],
+ refutations:[{seq:[[3,1],[3,2]],note:"白佔中央點眼，黑棋胖五死形。"}]},
+{id:9,title:"直四做活",level:"初級",goal:"黑先活",
+ board:["#XXXXXX#","#X....X#","#XXXXXX#"],
+ desc:"黑棋直四眼位，白棋會來點眼，黑先做活（需要下兩手）。",
+ hint:"先下中間兩點之一，不要下端點。",
+ explain:"黑先下中間一點，白來擠，黑下另一側提掉白子，做出雙眼。若黑先下端點，白下第三點點眼，黑棋最後被整塊提掉——直四活棋的關鍵是先佔中間。",
+ solution:[
+   node([3,1],[branch([4,1],node([5,1])),branch([5,1],node([4,1]))]),
+   node([4,1],[branch([3,1],node([2,1])),branch([2,1],node([3,1]))])],
+ refutations:[{seq:[[2,1],[4,1],[5,1],[3,1]],note:"白下第三點點眼，黑棋被整塊提掉。"}]},
+{id:10,title:"門吃提三子",level:"初級",goal:"黑先提子",
+ board:[".......",".XXX...",".XOOX..",".XXOX..","......."],
+ desc:"白棋三子被圍在門裡，只剩一氣，黑先提子。",
+ hint:"白三子最後一氣在下方出口。",
+ explain:"黑封住出口收氣，提掉白三子。遲一步白棋從出口長出逃脫。",
+ solution:[node([3,4])],
+ refutations:[{seq:[[5,4],[3,4]],note:"白棋從出口長出逃脫。"}]},
+{id:11,title:"雙打吃",level:"初級",goal:"黑先提子",
+ board:[".......",".......",".XO.OX.","..X.X..","......."],
+ desc:"左右兩顆白子各剩兩氣，黑先下出雙打吃，至少提掉一子。",
+ hint:"下在兩顆白子正中間，同時打吃兩邊。",
+ explain:"黑下中央同時打吃兩顆白子，白只能救一邊長出，黑提掉另一邊。若黑只打吃一邊，白下中央把兩子連起來逃脫。",
+ solution:[node([3,2],[branch([2,1],node([4,1])),branch([4,1],node([2,1]))])],
+ refutations:[{seq:[[2,1],[3,2]],note:"白下中央連起兩子，雙雙逃脫。"}]},
+{id:12,title:"劫爭提子",level:"初級",goal:"黑先提劫",
+ board:[".XO.","XO.O",".XO."],
+ desc:"中央白子只剩一氣，黑先提劫；注意劫爭規則。",
+ hint:"提掉中央白子，形成劫形。",
+ explain:"黑提子後形成劫：白不能立即回提（劫爭禁著），必須先在別處下劫材。若黑不提，白下中央連起整塊白棋。",
+ solution:[node([2,1])],
+ refutations:[{seq:[[0,0],[2,1]],note:"白下中央連起白棋，劫形消失。"}]},
+{id:13,title:"倒撲",level:"中級",goal:"黑先提子",
+ board:["###...###","#XXX.XXX#","#XOOOOOX#","#XOX.OOX#","#XOOOOOX#","#XXXXXXX#","#########"],
+ desc:"白棋圍住一顆黑子，白棋本身只剩兩氣。黑先用倒撲（送子回提）提掉整塊白棋。",
+ hint:"先收白棋外側的那一氣，逼白提子。",
+ explain:"黑先收外氣，白只剩內側一氣，被迫提掉裡面的黑子；提完白棋反而只剩一氣，黑回提整塊白棋——這就是倒撲。若黑先下別處，白提子後還有外氣，黑無法回提。",
+ solution:[node([4,1],[branch([4,3],node([3,3]))])],
+ refutations:[{seq:[[3,0],[4,3]],note:"白提子後仍有外氣，黑回提是禁著點，倒撲失敗。"}]},
+{id:14,title:"對殺二氣",level:"中級",goal:"黑先對殺勝",
+ board:["#######","##X#O##","#.X#O.#","#.X#O.#","##X#O##","#######"],
+ desc:"黑白兩塊棋各剩兩氣（左邊是黑氣、右邊是白氣），黑先對殺獲勝。",
+ hint:"對殺先收對方的氣，不要自填氣。",
+ explain:"黑先收白氣，白收黑氣，黑再收白最後一氣提子。自填氣是對殺大忌：黑填自己的氣，白立刻收完黑氣提子。",
+ solution:raceTree([[5,2],[5,3]],[[1,2],[1,3]]),
+ refutations:[{seq:[[1,2],[1,3]],note:"黑自填氣，白收完黑氣，黑棋被提。"}]},
+{id:15,title:"對殺三氣",level:"中級",goal:"黑先對殺勝",
+ board:["#######","##X#O##","#.X#O.#","#.X#O.#","#.X#O.#","##X#O##","#######"],
+ desc:"黑白各剩三氣，黑先對殺獲勝（收氣順序不限，但每手都要收白氣）。",
+ hint:"每一手都收白棋的氣，數氣是對殺的基本功。",
+ explain:"雙方各三氣，黑先行占優：黑收白氣、白收黑氣，第三輪黑收完白氣提子。任何一手自填氣或下別處，氣數立刻落後被提。",
+ solution:raceTree([[5,2],[5,3],[5,4]],[[1,2],[1,3],[1,4]]),
+ refutations:[{seq:[[1,2],[1,3],[5,2],[1,4]],note:"黑自填一氣，氣數落後，整塊被提。"}]},
+{id:16,title:"連接做活",level:"中級",goal:"黑先活",
+ board:["#OOOOOOO#","#XXX.XXX#","#X.X.X.X#","#XXX.XXX#","#OOOOOOO#"],
+ desc:"左右兩塊黑棋各有一眼，中間被白棋威脅切斷。黑先連接做活。",
+ hint:"連接左右兩塊黑棋，雙眼自然成立。",
+ explain:"黑連接中央，左右兩眼同屬一塊棋，雙眼活棋。若黑自填一眼，白下中央切斷，兩塊各剩一眼甚至無眼，雙雙死棋。",
+ solution:[node([4,2]),node([4,1]),node([4,3])],
+ refutations:[{seq:[[2,2],[4,2]],note:"黑自填眼，白切斷中央，黑棋死棋。"}]},
+{id:17,title:"板六做活",level:"中級",goal:"黑先活",
+ board:["#XXXXX#","#X...X#","#X...X#","#XXXXX#"],
+ desc:"黑棋板六（3×2 長方形）眼位，白棋會來點眼，黑先做活（需要下三手）。",
+ hint:"先下上排（或下排）的正中央。",
+ explain:"黑佔中央，白擠另一排中央，黑下角上，白再擠，黑提掉白二子，做出兩個眼位空間。下角點是錯著：白佔下排中央點眼，黑棋最後被整塊提掉。",
+ solution:[
+   node([3,1],[branch([3,2],[node([2,2],[branch([4,2],node([4,1]))]),
+                             node([4,2],[branch([2,2],node([2,1]))])])]),
+   node([3,2],[branch([3,1],[node([2,1],[branch([4,1],node([4,2]))]),
+                             node([4,1],[branch([2,1],node([2,2]))])])])],
+ refutations:[{seq:[[2,1],[3,2],[4,1],[2,2],[4,2],[3,1]],note:"白佔中央點眼，黑棋被整塊提掉。"}]},
+{id:18,title:"提子做活",level:"中級",goal:"黑先活",
+ board:["...........","..OOOOOOO..","..OXXXXXO..","..OXO.OXO..","..OXXXXXO..","..OOOOOOO..","..........."],
+ desc:"黑棋眼位裡有兩顆白子，黑棋本身只剩一氣！黑先提子做活。",
+ hint:"黑棋唯一的氣在正中央，下了就提子。",
+ explain:"黑下中央同時提掉兩顆白子，左右各成一眼，雙眼活棋。若黑下別處，白下中央收完黑氣，整塊黑棋被提。",
+ solution:[node([5,3])],
+ refutations:[{seq:[[0,0],[5,3]],note:"白下中央收氣，整塊黑棋被提。"}]}
+];
+
+/* ===== 進度（localStorage） ===== */
+var LS_KEY="go-tsumego-progress-v1";
+function loadProgress(){
+  try{
+    var raw=localStorage.getItem(LS_KEY);
+    if(raw){var p=JSON.parse(raw);if(p&&Array.isArray(p.solved))return{solved:p.solved,attempts:p.attempts||{}};}
+  }catch(e){}
+  return{solved:[],attempts:{}};
+}
+function saveProgress(){
+  try{localStorage.setItem(LS_KEY,JSON.stringify(progress));}catch(e){}
+}
+var progress=loadProgress();
+function isSolved(id){return progress.solved.indexOf(id)>=0;}
+function markSolved(id){
+  if(!isSolved(id)){progress.solved.push(id);saveProgress();}
+}
+
+/* ===== 對局狀態機 ===== */
+var state=null;
+function normalizeNodes(n){return Array.isArray(n)?n:(n?[n]:[]);}
+function loadProblem(index){
+  var p=PROBLEMS[index];
+  state={
+    index:index,problem:p,board:parseBoard(p.board),ko:null,
+    status:"playing",mode:"solution",nodes:normalizeNodes(p.solution),
+    refutation:null,refIdx:0,moves:[],capturedByBlack:0,capturedByWhite:0,
+    lastMove:null,hintPoint:null,viewingSolution:false,history:[],message:"黑棋先行："+p.goal
+  };
+  render();
+  return state;
+}
+function snapshot(){
+  return{board:cloneBoard(state.board),ko:state.ko?state.ko.slice():null,
+    status:state.status,mode:state.mode,nodes:state.nodes,refutation:state.refutation,
+    refIdx:state.refIdx,moves:state.moves.slice(),capturedByBlack:state.capturedByBlack,
+    capturedByWhite:state.capturedByWhite,lastMove:state.lastMove?state.lastMove.slice():null,
+    message:state.message};
+}
+function restore(s){
+  state.board=s.board;state.ko=s.ko;state.status=s.status;state.mode=s.mode;
+  state.nodes=s.nodes;state.refutation=s.refutation;state.refIdx=s.refIdx;
+  state.moves=s.moves;state.capturedByBlack=s.capturedByBlack;
+  state.capturedByWhite=s.capturedByWhite;state.lastMove=s.lastMove;
+  state.message=s.message;state.hintPoint=null;
+}
+function undo(){
+  if(!state||state.history.length===0)return false;
+  restore(state.history.pop());
+  if(state.status!=="playing")state.status="playing";
+  state.message="已悔棋，黑棋先行："+state.problem.goal;
+  render();return true;
+}
+var ILLEGAL_MSG={wall:"這裡是盤外／邊界，不能落子。",occupied:"這裡已經有棋子了。",
+  ko:"劫爭禁著：不能立即回提，必須先在別處下劫材。",suicide:"禁著點：這手會讓自己的棋子無氣（自殺）。",out:"超出棋盤範圍。"};
+function doMove(x,y,color){
+  var r=applyMove(state.board,x,y,color,state.ko);
+  if(!r)return null;
+  state.board=r.board;state.ko=r.ko;state.lastMove=[x,y];
+  if(color==="X")state.capturedByBlack+=r.captured.length;
+  else state.capturedByWhite+=r.captured.length;
+  state.moves.push({color:color,x:x,y:y,captured:r.captured.length});
+  return r;
+}
+function finishSuccess(){
+  state.status="success";
+  state.message=state.viewingSolution?"📖 正解示範完畢（不計入已解）":"🎉 正解！"+state.problem.goal+"達成";
+  if(!state.viewingSolution)markSolved(state.problem.id);
+}
+function finishFail(note){
+  state.status="fail";
+  state.message="✘ 失敗："+(note||"此著無法達成目標");
+  progress.attempts[state.problem.id]=(progress.attempts[state.problem.id]||0)+1;
+  saveProgress();
+}
+/* 玩家（黑）落子；白依正解樹/反擊變化自動應招 */
+function play(x,y){
+  if(!state||state.status!=="playing")return{ok:false,reason:"finished",status:state?state.status:null};
+  var legal=legalMove(state.board,x,y,"X",state.ko);
+  if(!legal.ok){
+    state.message=ILLEGAL_MSG[legal.reason]||"非法著手";
+    render();
+    return{ok:false,reason:legal.reason,status:state.status};
+  }
+  state.history.push(snapshot());
+  state.hintPoint=null;
+  var reply=null;
+  if(state.mode==="refutation"){
+    var seq=state.refutation.seq;
+    doMove(x,y,"X");
+    if(x===seq[state.refIdx][0]&&y===seq[state.refIdx][1]){
+      if(state.refIdx+1<seq.length){
+        reply=seq[state.refIdx+1];
+        doMove(reply[0],reply[1],"O");
+        state.refIdx+=2;
+        if(state.refIdx>=seq.length)finishFail(state.refutation.note);
+        else state.message="白棋反擊中…黑棋繼續";
+      }else finishFail(state.refutation.note);
+    }else finishFail(state.refutation.note);
+    render();
+    return{ok:true,status:state.status,reply:reply};
+  }
+  var matched=null;
+  state.nodes.forEach(function(n){if(n.move[0]===x&&n.move[1]===y)matched=n;});
+  if(matched){
+    doMove(x,y,"X");
+    if(!matched.branches||matched.branches.length===0){
+      finishSuccess();
+    }else{
+      var br=matched.branches[0]; /* 白棋採定義的主要應招 */
+      reply=br.reply;
+      doMove(reply[0],reply[1],"O");
+      if(!br.next)finishSuccess();
+      else{
+        state.nodes=normalizeNodes(br.next);
+        state.message="白棋應招 "+coordName(reply[0],reply[1])+"，黑棋繼續";
+      }
+    }
+    render();
+    return{ok:true,status:state.status,reply:reply};
+  }
+  /* 是否為定義的錯著（反擊變化） */
+  var ref=null;
+  if(state.moves.length===0){
+    state.problem.refutations.forEach(function(rf){
+      if(rf.seq[0][0]===x&&rf.seq[0][1]===y)ref=rf;
+    });
+  }
+  doMove(x,y,"X");
+  if(ref){
+    state.mode="refutation";state.refutation=ref;state.refIdx=2;
+    if(ref.seq.length>1){
+      reply=ref.seq[1];
+      doMove(reply[0],reply[1],"O");
+    }
+    if(ref.seq.length<=2)finishFail(ref.note);
+    else state.message="白棋反擊 "+coordName(reply[0],reply[1])+"，黑棋繼續";
+  }else{
+    finishFail("此著不在正解變化內，無法達成「"+state.problem.goal+"」。"+state.problem.hint);
+  }
+  render();
+  return{ok:true,status:state.status,reply:reply};
+}
+function hint(){
+  if(!state||state.status!=="playing")return null;
+  if(state.mode!=="solution"||state.nodes.length===0){
+    state.message="提示：這條變化已經走錯了，請重試。"+state.problem.hint;
+    render();return null;
+  }
+  var mv=state.nodes[0].move;
+  state.hintPoint=mv.slice();
+  state.message="💡 提示："+state.problem.hint+"（要點 "+coordName(mv[0],mv[1])+"）";
+  render();
+  return mv.slice();
+}
+function retry(){
+  var idx=state?state.index:0;
+  loadProblem(idx);
+  return state;
+}
+function showSolution(){
+  var idx=state?state.index:0;
+  loadProblem(idx);
+  state.viewingSolution=true;
+  var guard=0;
+  while(state.status==="playing"&&state.nodes.length&&guard++<20){
+    var mv=state.nodes[0].move;
+    play(mv[0],mv[1]);
+  }
+  render();
+  return state;
+}
+function nextProblem(dir){
+  var idx=((state?state.index:0)+(dir||1)+PROBLEMS.length)%PROBLEMS.length;
+  loadProblem(idx);
+  return state;
+}
+
+/* ===== UI ===== */
+var levelFilter="全部";
+function $(id){return document.getElementById(id);}
+function render(){
+  if(!state)return;
+  var p=state.problem,b=state.board,w=b[0].length;
+  $("prob-title").textContent="第 "+p.id+" 題・"+p.title;
+  $("prob-level").textContent=p.level;
+  $("prob-goal").textContent=p.goal;
+  $("prob-desc").textContent=p.desc;
+  var boardEl=$("board");
+  boardEl.style.gridTemplateColumns="20px repeat("+w+",1fr)";
+  var html='<div class="coord"></div>';
+  for(var x=0;x<w;x++)html+='<div class="coord">'+String.fromCharCode(65+x)+"</div>";
+  for(var y=0;y<b.length;y++){
+    html+='<div class="coord">'+(y+1)+"</div>";
+    for(var x2=0;x2<w;x2++){
+      var v=b[y][x2],cls="pt",inner="";
+      if(v==="#")cls+=" wall";
+      if(state.hintPoint&&state.hintPoint[0]===x2&&state.hintPoint[1]===y)cls+=" hint";
+      if(state.ko&&state.ko[0]===x2&&state.ko[1]===y)cls+=" ko-mark";
+      if(v==="X"||v==="O"){
+        var last=state.lastMove&&state.lastMove[0]===x2&&state.lastMove[1]===y;
+        inner='<div class="stone '+(v==="X"?"black":"white")+(last?" last":"")+'"></div>';
+      }
+      html+='<div class="'+cls+'" data-x="'+x2+'" data-y="'+y+'" role="gridcell" title="'+coordName(x2,y)+'" aria-label="'+coordName(x2,y)+'">'+inner+"</div>";
+    }
+  }
+  boardEl.innerHTML=html;
+  Array.prototype.forEach.call(boardEl.querySelectorAll(".pt"),function(el){
+    el.addEventListener("click",function(){
+      play(parseInt(el.getAttribute("data-x"),10),parseInt(el.getAttribute("data-y"),10));
+    });
+  });
+  var st=$("status");
+  st.textContent=state.message;
+  st.className=state.status==="success"?"good":(state.status==="fail"?"bad":"");
+  $("explain").textContent=state.status==="playing"?"":p.explain;
+  $("btn-undo").disabled=state.history.length===0;
+  renderList();
+}
+function renderList(){
+  var list=$("problem-list"),html="";
+  PROBLEMS.forEach(function(p,i){
+    if(levelFilter!=="全部"&&p.level!==levelFilter)return;
+    var cls="prob"+(state&&state.index===i?" on":"")+(isSolved(p.id)?" solved":"");
+    html+='<button class="'+cls+'" data-i="'+i+'">'+(isSolved(p.id)?"✔ ":"")+p.id+" "+p.title+"<small>"+p.level+"・"+p.goal+"</small></button>";
+  });
+  list.innerHTML=html;
+  Array.prototype.forEach.call(list.querySelectorAll(".prob"),function(el){
+    el.addEventListener("click",function(){loadProblem(parseInt(el.getAttribute("data-i"),10));});
+  });
+  $("progress-text").textContent="已解 "+progress.solved.length+" / "+PROBLEMS.length+" 題";
+  $("progress-fill").style.width=(progress.solved.length/PROBLEMS.length*100)+"%";
+}
+function init(){
+  Array.prototype.forEach.call(document.querySelectorAll("#level-tabs .tab"),function(el){
+    el.addEventListener("click",function(){
+      levelFilter=el.getAttribute("data-level");
+      Array.prototype.forEach.call(document.querySelectorAll("#level-tabs .tab"),function(t){
+        t.classList.toggle("on",t===el);
+      });
+      renderList();
+    });
+  });
+  $("btn-hint").addEventListener("click",hint);
+  $("btn-undo").addEventListener("click",undo);
+  $("btn-retry").addEventListener("click",retry);
+  $("btn-solution").addEventListener("click",showSolution);
+  $("btn-prev").addEventListener("click",function(){nextProblem(-1);});
+  $("btn-next").addEventListener("click",function(){nextProblem(1);});
+  loadProblem(0);
+}
+init();
+
+window.__app={
+  PROBLEMS:PROBLEMS,parseBoard:parseBoard,cloneBoard:cloneBoard,groupInfo:groupInfo,
+  legalMove:legalMove,applyMove:applyMove,countEyes:countEyes,eyeComponents:eyeComponents,
+  coordName:coordName,raceTree:raceTree,
+  loadProblem:loadProblem,play:play,hint:hint,retry:retry,undo:undo,
+  showSolution:showSolution,nextProblem:nextProblem,
+  get state(){return state;},
+  get progress(){return progress;},
+  isSolved:isSolved,
+  clearProgress:function(){progress={solved:[],attempts:{}};saveProgress();renderList();}
+};
+</script>
+</body>
+</html>
